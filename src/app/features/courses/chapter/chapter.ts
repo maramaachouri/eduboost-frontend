@@ -3,7 +3,11 @@ import { isPlatformBrowser, CommonModule, Location } from '@angular/common';
 import { RouterModule, ActivatedRoute, Router } from '@angular/router';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { Subscription } from 'rxjs';
+import { catchError } from 'rxjs/operators';
+import { of } from 'rxjs';
 import { CourseService } from '../../../core/services/course.service';
+import { ProgressApiService } from '../../../core/services/progress-api.service';
+import { CoursesApiService } from '../../../core/services/courses-api.service';
 
 @Component({
   selector: 'app-chapter',
@@ -32,23 +36,23 @@ export class ChapterComponent implements OnInit, OnDestroy {
   };
 
   constructor(
-    private route:     ActivatedRoute,
-    private router:    Router,
-    private cs:        CourseService,
-    private location:  Location,
-    private sanitizer: DomSanitizer,
+    private route:       ActivatedRoute,
+    private router:      Router,
+    private cs:          CourseService,
+    private progressApi: ProgressApiService,
+    private coursesApi:  CoursesApiService,
+    private location:    Location,
+    private sanitizer:   DomSanitizer,
     @Inject(PLATFORM_ID) private platformId: Object
   ) {}
 
   ngOnInit() {
-    // ✅ KEY FIX: paramMap fires on every param change (sidebar / next / prev)
     this.sub = this.route.paramMap.subscribe(params => {
       const courseId  = Number(params.get('courseId'));
       const chapterId = Number(params.get('chapterId'));
 
       this.courseId     = courseId;
       this.course       = this.cs.getCourse(courseId);
-      // Reset video every time chapter changes
       this.videoPlaying = false;
       this.videoUrl     = null;
 
@@ -59,12 +63,18 @@ export class ChapterComponent implements OnInit, OnDestroy {
       } else {
         this.chapter = null;
       }
+
+      // Track progress via backend
+      if (isPlatformBrowser(this.platformId)) {
+        this.progressApi.createProgress({ course_id: courseId, chapter_id: chapterId })
+          .pipe(catchError(() => of(null)))
+          .subscribe();
+      }
     });
   }
 
   ngOnDestroy() { this.sub?.unsubscribe(); }
 
-  // Used by sidebar buttons to navigate reactively
   goToChapter(ch: any) {
     this.router.navigate(['/courses', this.courseId, 'chapters', ch.id]);
   }

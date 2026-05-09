@@ -91,16 +91,18 @@
             #password="ngModel"
             placeholder="Create a password"
             required
-            minlength="8"
-            pattern="^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$">
+            minlength="6"
+            pattern="^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&]).{6,}$">
           <button type="button" class="toggle-password" (click)="showPassword = !showPassword">
             {{ showPassword ? '👁️' : '👁️‍🗨️' }}
           </button>
         </div>
         <div class="error-message" *ngIf="password.invalid && (password.dirty || password.touched || submitted)">
           <span *ngIf="password.errors?.['required']">Password is required</span>
-          <span *ngIf="password.errors?.['minlength']">Minimum 8 characters required</span>
-          <span *ngIf="password.errors?.['pattern']">Must contain uppercase, lowercase, number & special character</span>
+          <span *ngIf="password.errors?.['minlength']">Minimum 6 characters required</span>
+          <span *ngIf="password.errors?.['pattern']">
+               Must contain uppercase, lowercase, number & special character
+          </span>
         </div>
         <div class="password-strength" *ngIf="passwordValue">
           <div class="strength-bar" [style.width.%]="getPasswordStrength()"></div>
@@ -129,26 +131,26 @@
       <div class="form-group checkbox-group">
         <label class="checkbox-label">
           <input 
-            type="checkbox"
-            [(ngModel)]="agreeTerms"
-            name="agreeTerms"
-            #agreeTerms="ngModel"
-            required>
+             type="checkbox"
+             [(ngModel)]="agreeTerms"
+             name="agreeTerms"
+             #agreeTermsModel="ngModel"
+             required>
           <span class="checkmark"></span>
           I agree to the <a href="#">Terms of Service</a> and <a href="#">Privacy Policy</a>
         </label>
-        <div class="error-message" *ngIf="!agreeTerms && submitted">
+        <div class="error-message" *ngIf="!agreeTermsModel.valid && submitted">
           You must agree to the terms
         </div>
       </div>
 
-      <button type="submit" class="signup-btn" [disabled]="!registerForm.form.valid && submitted">
-        <span class="btn-text">Create Account</span>
-        <span class="btn-icon">→</span>
+      <button type="submit" class="signup-btn" [disabled]="loading">
+        <span class="btn-text">{{ loading ? 'Création...' : 'Create Account' }}</span>
+        <span class="btn-icon" *ngIf="!loading">→</span>
       </button>
     </form>
 
-    <p *ngIf="message" class="message" [class.success]="message.includes('success')">
+    <p *ngIf="message" class="message" [class.success]="message.includes('réussie') || message.includes('✅')">
       {{ message }}
     </p>
 

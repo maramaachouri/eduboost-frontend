@@ -3,10 +3,22 @@ import { LoginComponent } from './features/auth/login/login';
 import { RegisterComponent } from './features/auth/register/register';
 import { ForgotPasswordComponent } from './features/auth/forgot-password/forgot-password';
 import { RoleGuard } from './core/guards/role.guard';
+import { Index } from './mentor/index/index';
+import { About } from './mentor/about/about';
+import { Courses } from './mentor/courses/courses';
+import { Pricing } from './mentor/pricing/pricing';
+import { Contact } from './mentor/contact/contact';
 
 export const routes: Routes = [
-  // Default redirect to login
-  { path: '', redirectTo: '/login', pathMatch: 'full' },
+  // Default redirect to Home
+  { path: '', redirectTo: '/Home', pathMatch: 'full' },
+
+  // Public pages (mentor site)
+  { path: 'Home', component: Index },
+  { path: 'about', component: About },
+  { path: 'mentor/courses', component: Courses },
+  { path: 'mentor/pricing', component: Pricing },
+  { path: 'mentor/contact', component: Contact },
 
   // Auth
   { path: 'login', component: LoginComponent },
@@ -73,5 +85,5 @@ export const routes: Routes = [
   // Access denied
   { path: 'access-denied', loadComponent: () => import('./features/shared/access-denied/access-denied').then(m => m.AccessDeniedComponent) },
 
-  { path: '**', redirectTo: '/login' }
+  { path: '**', redirectTo: '/Home' }
 ];

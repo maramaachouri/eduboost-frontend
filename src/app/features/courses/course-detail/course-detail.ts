@@ -4,6 +4,11 @@ import { ActivatedRoute, RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { CourseService } from '../../../core/services/course.service';
 import { AuthService } from '../../../core/services/auth';
+import { CoursesApiService } from '../../../core/services/courses-api.service';
+import { StudentApiService } from '../../../core/services/student-api.service';
+import { ProgressApiService } from '../../../core/services/progress-api.service';
+import { catchError } from 'rxjs/operators';
+import { of } from 'rxjs';
 
 @Component({
   selector: 'app-course-detail',
@@ -15,8 +20,8 @@ import { AuthService } from '../../../core/services/auth';
 export class CourseDetailComponent implements OnInit {
   course: any = null;
   currentUser: any = null;
+  enrolling = false;
 
-  /* Feedback */
   feedbacks: any[] = [];
   showFeedbackModal = false;
   feedbackForm = { rating: 0, comment: '' };
@@ -24,15 +29,17 @@ export class CourseDetailComponent implements OnInit {
   feedbackError = '';
   feedbackToast: string | null = null;
   toastTimer: any;
-  userFeedback: any = null;      // existing feedback from this user
+  userFeedback: any = null;
 
-  /* Tabs */
   activeTab: 'chapters' | 'quizzes' | 'feedback' = 'chapters';
 
   constructor(
     private route: ActivatedRoute,
     private cs: CourseService,
     private auth: AuthService,
+    private coursesApi: CoursesApiService,
+    private studentApi: StudentApiService,
+    private progressApi: ProgressApiService,
     private location: Location,
     @Inject(PLATFORM_ID) private platformId: Object
   ) {}
@@ -40,12 +47,48 @@ export class CourseDetailComponent implements OnInit {
   ngOnInit() {
     if (!isPlatformBrowser(this.platformId)) return;
     const id = Number(this.route.snapshot.params['id']);
-    this.course = this.cs.getCourse(id);
     this.currentUser = this.auth.getCurrentUser();
-    this.loadFeedbacks();
+
+    // Try to load course and chapters from backend
+    this.coursesApi.getCourseChapters(id).pipe(
+      catchError(() => of(null))
+    ).subscribe(chapters => {
+      // Load local course first
+      this.course = this.cs.getCourse(id);
+      if (chapters && chapters.length > 0 && this.course) {
+        // Merge backend chapters into local course
+        this.course = { ...this.course, chapters };
+      }
+      this.loadFeedbacks();
+    });
+
+    if (!this.course) {
+      this.course = this.cs.getCourse(id);
+      this.loadFeedbacks();
+    }
   }
 
-  /* ── Feedback helpers ── */
+  enrollInCourse() {
+    if (!this.currentUser) { this.showToast('Connectez-vous pour vous inscrire'); return; }
+    this.enrolling = true;
+    this.studentApi.enroll(this.course.id).pipe(
+      catchError(err => {
+        this.enrolling = false;
+        this.showToast(err?.error?.detail || 'Erreur lors de l\'inscription');
+        return of(null);
+      })
+    ).subscribe(res => {
+      this.enrolling = false;
+      if (res !== null) this.showToast('Inscription réussie! 🎉');
+    });
+  }
+
+  trackChapterProgress(chapterId: number) {
+    this.progressApi.createProgress({ course_id: this.course.id, chapter_id: chapterId, completed: true })
+      .pipe(catchError(() => of(null)))
+      .subscribe();
+  }
+
   loadFeedbacks() {
     if (!isPlatformBrowser(this.platformId) || !this.course) return;
     const key = `eduboost_feedback_${this.course.id}`;
@@ -68,33 +111,30 @@ export class CourseDetailComponent implements OnInit {
   }
 
   closeFeedback() { this.showFeedbackModal = false; }
-
   setRating(n: number) { this.feedbackForm.rating = n; }
   setHover(n: number) { this.feedbackHover = n; }
 
   submitFeedback() {
-    if (!this.feedbackForm.rating) { this.feedbackError = 'Please select a star rating.'; return; }
-    if (!this.feedbackForm.comment.trim()) { this.feedbackError = 'Please write a comment.'; return; }
-
+    if (!this.feedbackForm.rating) { this.feedbackError = 'Veuillez sélectionner une note.'; return; }
+    if (!this.feedbackForm.comment.trim()) { this.feedbackError = 'Veuillez écrire un commentaire.'; return; }
     const now = new Date();
-    const timeStr = now.toLocaleDateString('en-GB', { day:'2-digit', month:'short', year:'numeric' });
+    const timeStr = now.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
     const userId = this.currentUser?.id || 0;
-    const userName = this.currentUser?.name || 'Anonymous';
+    const userName = this.currentUser?.name || 'Anonyme';
     const avatar = this.currentUser?.avatar || userName[0]?.toUpperCase() || 'U';
-
     const fb = { id: Date.now(), userId, userName, avatar, rating: this.feedbackForm.rating, comment: this.feedbackForm.comment, createdAt: timeStr };
     this.feedbacks.unshift(fb);
     this.userFeedback = fb;
     this.saveFeedbacks();
     this.closeFeedback();
-    this.showToast('Feedback submitted! Thank you 🎉');
+    this.showToast('Avis soumis! Merci 🎉');
   }
 
   deleteFeedback(fb: any) {
     this.feedbacks = this.feedbacks.filter((f: any) => f.id !== fb.id);
     if (this.currentUser?.id === fb.userId) this.userFeedback = null;
     this.saveFeedbacks();
-    this.showToast('Feedback removed.');
+    this.showToast('Avis supprimé.');
   }
 
   showToast(msg: string) {
@@ -105,24 +145,16 @@ export class CourseDetailComponent implements OnInit {
 
   get avgRating(): number {
     if (!this.feedbacks.length) return 0;
-    return Math.round(this.feedbacks.reduce((s, f) => s + f.rating, 0) / this.feedbacks.length * 10) / 10;
+    return Math.round(this.feedbacks.reduce((s: number, f: any) => s + f.rating, 0) / this.feedbacks.length * 10) / 10;
   }
 
   get stars() { return [1, 2, 3, 4, 5]; }
-
-  starClass(n: number, rating: number) {
-    return n <= rating ? 'star-filled' : 'star-empty';
-  }
-
+  starClass(n: number, rating: number) { return n <= rating ? 'star-filled' : 'star-empty'; }
   goBack() { this.location.back(); }
-
-  getRatingLabel(n: number): string {
-    return ['','Poor','Fair','Good','Very Good','Excellent'][n] || '';
-  }
-
+  getRatingLabel(n: number): string { return ['', 'Mauvais', 'Passable', 'Bien', 'Très bien', 'Excellent'][n] || ''; }
   getLevelClass(level: string) {
     if (level === 'Intermediate') return 'lv-blue';
-    if (level === 'Advanced')    return 'lv-orange';
+    if (level === 'Advanced') return 'lv-orange';
     return 'lv-green';
   }
 }
